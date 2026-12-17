@@ -43,12 +43,6 @@ printjson(
 
 
 
-// ============================================================
-// 4. PROJECTION AVEC TRI ET LIMITE (find + projection + sort + limit)
-// Sélectionne les 3 mesures les plus chaudes (temperature >= 35),
-// triées par température décroissante, en n'affichant que les champs utiles
-// (et en masquant _id).
-// ============================================================
 print("\n=== 4. Projection + sort + limit : top 3 des temperatures >= 35 ===");
 printjson(
     db.measures.find(
