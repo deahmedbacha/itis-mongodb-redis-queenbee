@@ -1,330 +1,74 @@
-# QueenBee – Environnement MongoDB & Redis
+# QueenBee - Data Pipeline & API (PostgreSQL, MongoDB, Redis)
 
-Environnement Docker utilisé dans le cadre de la formation **MongoDB et Redis – Projet QueenBee**, Mastère 1 Développement – ITIS Évry.
-
-Ce dépôt fournit un environnement prêt à l'emploi pour manipuler MongoDB et Redis à partir d'un jeu de données synthétique inspiré du projet QueenBee.
+Projet réalisé dans le cadre du module **MongoDB et Redis - Cas pratique QueenBee** (Mastère 1 Développement - ITIS Évry).
 
 ---
 
-## 1. Prérequis
+## Origine du code et dépôts GitHub
 
-- Docker
-- Docker Compose
+Le code présent dans ce dépôt est une copie complète du projet final du groupe :
 
-Vérifier les installations :
+- **Dépôt personnel du projet final :** https://github.com/deahmedbacha/MongoDB_Project
+- **Forké depuis le dépôt d'organisation du groupe :** https://github.com/Project-Master-1-queenbee/MongoDB_Project (construit à partir de la base FastAPI https://github.com/INGETISDEV/api-ruches)
+- **Dépôt actuel :** https://github.com/deahmedbacha/itis-mongodb-redis-queenbee (forké depuis le dépôt d'environnement initial du cours https://github.com/Santoudllo/itis-mongodb-redis-queenbee)
+
+---
+
+## Membres du groupe
+
+- **Djamel Eddine AHMED BACHA** (https://github.com/deahmedbacha)
+- **Firas AYADI** (https://github.com/firasayadi444)
+- **Yaya ENBRAHIM** (https://github.com/Eddykams)
+- **Mohamed MOHAMEDHEN**
+
+---
+
+## Architecture du projet
+
+Le projet met en place une architecture polyglotte exposée par une API **FastAPI** :
+
+| Composant | Technologie | Port local | Rôle principal |
+|---|---|---|---|
+| API Backend | FastAPI (Python / `uv`) | `127.0.0.1:8000` | Passerelle d'ingestion, validation Pydantic, anti-injection NoSQL (`$`), cohérence météo, cache et sécurité |
+| Base relationnelle | PostgreSQL 16 | `127.0.0.1:5433` | Référentiel structuré ACID (`sites`, `ruches`, `users`, `recoltes`) |
+| Base documentaire | MongoDB 7 | `127.0.0.1:27018` | Fort volume IoT et schémas flexibles (`hives` GeoJSON `2dsphere`, `inspections`, `measures`, `rejets`) |
+| Stockage en mémoire | Redis 7 | `127.0.0.1:6380` | Cache-Aside (`synthese:<site>`), état temps réel, classement de risque, sessions, rate-limiting et Pub/Sub |
+
+---
+
+## Structure du dépôt
+
+- `app/` : code source de l'API FastAPI (modèles, routeurs, services de cohérence, sécurité et connexions BDD).
+- `Data/` : jeux de données (`hives.json` - 400 ruches, `inspections.json` - 400 inspections, `measures.json` - 115 200 mesures).
+- `mongo/` : scripts MongoDB du Jour 1 (`requetes_j1.js`, `index_j1.js`).
+- `scripts/` : scripts d'ingestion, de benchmark Redis et de génération/CRUD (`ingest_data.py`, `benchmark_cache.py`, `j1_crud.js`, `generate_measures.js`).
+- `docs/` :
+  - `docs/Jour 1/` : livrables du Jour 1 (`Compte_Rendu_QueenBee.md`, `J1-04_Architecture_Donnees.md`, `J1-05_Modele_Documents.md`, `rapport_index.md`, `dictionnaire.md`).
+  - `docs/gouvernance.md` : fiche complète de gouvernance des données, sécurité et conformité RGPD.
+  - `docs/commandes_test.md` & `docs/commandes_test_mac.md` : scénarios et commandes de test de l'API.
+- `Screenshots/` : captures d'écran et schémas des livrables.
+- `presentation/` : support de soutenance (`DATA PIPELINE - QUEENBEE (1).pptx`).
+- `tests/` : tests automatisés Pytest.
+
+---
+
+## Démarrage rapide
+
+1. Lancer l'ensemble des conteneurs (PostgreSQL, MongoDB, Redis et l'API FastAPI avec ingestion automatique au démarrage) :
 
 ```bash
-docker --version
-docker compose version
+docker compose up --build -d
 ```
 
-## 2. Démarrer les services
-
-Depuis le répertoire du projet, exécuter :
-
-```bash
-docker compose up -d
-```
-
-Cette commande démarre les deux services :
-
-- **MongoDB** : base de données documentaire.
-- **Redis** : système de stockage en mémoire.
-
-## 3. Vérifier les conteneurs
+2. Vérifier l'état des services et suivre l'ingestion initiale :
 
 ```bash
 docker compose ps
+docker logs -f queenbee-api
 ```
 
-Les deux conteneurs doivent être à l'état `Up`.
+3. Accéder à la documentation interactive Swagger :
 
-| Service | Conteneur | Port |
-|---|---|---|
-| MongoDB | `queenbee-mongodb` | `27017` |
-| Redis | `queenbee-redis` | `6379` |
+- `http://127.0.0.1:8000/docs`
 
-## 4. Importer les données QueenBee
-
-Le dépôt contient trois fichiers JSON :
-
-- `data/hives.json` : données des ruches.
-- `data/inspections.json` : inspections et observations.
-- `data/measures.json` : mesures des capteurs.
-
-Pour importer les données dans MongoDB, exécuter :
-
-```bash
-./scripts/import_data.sh
-```
-
-Le script réalise automatiquement les opérations suivantes :
-
-1. Vérification de la présence des fichiers JSON.
-2. Vérification du démarrage du conteneur MongoDB.
-3. Vérification que les collections sont vides.
-4. Importation des ruches.
-5. Importation des inspections.
-6. Importation des mesures.
-7. Conversion des champs `date` en véritables dates BSON.
-8. Affichage du nombre de documents importés.
-
-### Volumétrie attendue
-
-| Collection | Nombre de documents |
-|---|---:|
-| `hives` | 5 |
-| `inspections` | 5 |
-| `measures` | 10 |
-| **Total** | **20** |
-
-**Important :** le script refuse de réimporter les données si une des collections contient déjà des documents. Cette protection évite les doublons.
-
-## 5. Vérifier les données importées
-
-Après l'importation, exécuter le script de vérification :
-
-```bash
-docker exec -i queenbee-mongodb mongosh queenbee --quiet < scripts/verify_data.js
-```
-
-Ce script vérifie automatiquement :
-
-- Le nombre de documents dans chaque collection.
-- Le type BSON des champs `date`.
-- La structure GeoJSON des positions des ruches.
-- La présence d'une observation contenant le mot `frelon`.
-
-Résultat attendu :
-
-```text
-VERIFICATION REUSSIE
-```
-
-## 6. Accéder à MongoDB
-
-Ouvrir le shell MongoDB :
-
-```bash
-docker exec -it queenbee-mongodb mongosh queenbee
-```
-
-Quelques commandes utiles :
-
-```javascript
-// Afficher les collections
-show collections
-
-// Compter les documents
-db.hives.countDocuments()
-db.inspections.countDocuments()
-db.measures.countDocuments()
-
-// Afficher les ruches
-db.hives.find().pretty()
-
-// Afficher une ruche précise
-db.hives.findOne({ code: "RU-0142" })
-
-// Afficher les inspections
-db.inspections.find().pretty()
-
-// Afficher les mesures
-db.measures.find().pretty()
-
-// Quitter le shell
-exit
-```
-
-**Base de données :** `queenbee`
-
-## 7. Accéder à Redis
-
-Ouvrir le terminal Redis :
-
-```bash
-docker exec -it queenbee-redis redis-cli
-```
-
-Tester la connexion :
-
-```redis
-PING
-```
-
-Résultat attendu :
-
-```text
-PONG
-```
-
-Tester l'écriture et la lecture :
-
-```redis
-SET formation "MongoDB et Redis"
-GET formation
-```
-
-Supprimer la clé de test :
-
-```redis
-DEL formation
-```
-
-Quitter Redis :
-
-```redis
-EXIT
-```
-
-**Accès Redis :**
-
-- Conteneur : `queenbee-redis`
-- Port : `6379`
-
-## 8. Consulter les logs
-
-Logs MongoDB :
-
-```bash
-docker compose logs -f mongodb
-```
-
-Logs Redis :
-
-```bash
-docker compose logs -f redis
-```
-
-Afficher les logs sans suivre leur évolution :
-
-```bash
-docker compose logs mongodb
-docker compose logs redis
-```
-
-## 9. Arrêter et redémarrer les services
-
-Arrêter les conteneurs sans supprimer les données :
-
-```bash
-docker compose stop
-```
-
-Redémarrer les conteneurs :
-
-```bash
-docker compose start
-```
-
-Arrêter et supprimer les conteneurs et le réseau :
-
-```bash
-docker compose down
-```
-
-### Remise à zéro complète
-
-Pour supprimer également les volumes et toutes les données persistantes :
-
-```bash
-docker compose down -v
-docker compose up -d
-```
-
-Puis réimporter les données :
-
-```bash
-./scripts/import_data.sh
-```
-
-**Attention :** la commande `docker compose down -v` supprime les volumes Docker et donc les données persistantes de MongoDB et Redis. À utiliser uniquement pour une remise à zéro volontaire.
-
-## 10. Comprendre le modèle de données pédagogique
-
-Le jeu de données fourni dans ce dépôt est un **sous-ensemble pédagogique adapté aux exercices de la formation MongoDB**.
-
-Il reprend les noms de champs utilisés dans les supports de cours :
-
-| Collection | Champs principaux |
-|---|---|
-| `hives` | `code`, `site`, `espece`, `actif`, `tags`, `position` |
-| `inspections` | `ruche_id`, `date`, `etat`, `observations` |
-| `measures` | `ruche_id`, `date`, `temperature`, `humidite`, `poids_kg` |
-
-Les inspections contiennent notamment des observations embarquées relatives au couvain, au varroa et aux notes.
-
-Les positions géographiques des ruches utilisent le format GeoJSON :
-
-```javascript
-position: {
-    type: "Point",
-    coordinates: [longitude, latitude]
-}
-```
-
-Les dates des inspections et des mesures sont converties en BSON Date pendant l'importation.
-
-### Différence avec le cahier des charges commun QueenBee
-
-Le cahier des charges fonctionnel commun QueenBee présente un modèle métier plus large, comprenant notamment :
-
-- Les utilisateurs et leurs rôles.
-- Les ruches et les capteurs associés.
-- Les sites et les coopératives.
-- Les mesures IoT.
-- Les inspections.
-- Les récoltes.
-- Les alertes.
-- La gestion des données hors ligne et leur synchronisation.
-
-Le format de message capteur présenté dans le cahier des charges utilise notamment les champs suivants :
-
-| Cahier des charges commun | Modèle pédagogique MongoDB |
-|---|---|
-| `hive_id` | `ruche_id` |
-| `timestamp` | `date` |
-| `weight_kg` | `poids_kg` |
-| `temp_internal_c` | `temperature` |
-| `humidity_pct` | `humidite` |
-
-Le cahier des charges comporte également d'autres informations, comme `site_id`, `temp_external_c`, `acoustic_activity_score` et `battery_pct`, qui ne sont pas présentes dans notre jeu de données initial.
-
-**Le dépôt ne constitue donc pas l'implémentation complète du modèle métier QueenBee.** Il sert de support pratique à l'apprentissage de MongoDB et Redis, en cohérence avec les exemples présentés pendant le cours.
-
-## 11. Volume des données et démonstration des performances
-
-Le jeu de données initial contient seulement 20 documents.
-
-Ce volume réduit est volontaire. Il permet aux étudiants de comprendre la structure des documents, d'effectuer des requêtes, de réaliser des agrégations et de manipuler les différents types d'index.
-
-En revanche, ces 20 documents ne sont pas suffisants pour tirer des conclusions pertinentes sur les performances de l'indexation.
-
-Un jeu de données plus volumineux sera préparé séparément pour les démonstrations de performances :
-
-- Comparaison `COLLSCAN` et `IXSCAN`.
-- Analyse des documents examinés et retournés.
-- Utilisation de `explain("executionStats")`.
-- Comparaison avant et après création d'index.
-
-Le dépôt de départ reste ainsi léger et facile à installer pour tous les étudiants.
-
-## 12. Informations techniques
-
-| Élément | Configuration |
-|---|---|
-| MongoDB | `mongo:7` |
-| Redis | `redis:7-alpine` |
-| Base MongoDB | `queenbee` |
-| Conteneur MongoDB | `queenbee-mongodb` |
-| Conteneur Redis | `queenbee-redis` |
-| Port MongoDB | `27017` |
-| Port Redis | `6379` |
-| Persistance | Volumes Docker |
-
-Cet environnement est destiné à un usage pédagogique local. Il n'est pas configuré pour une utilisation en production.
-
----
-
-*Formation MongoDB & Redis – Cas pratique QueenBee*  
-*ITIS Évry – Mastère 1 Développement*
+Pour les commandes détaillées de test (cache MISS/HIT, anti-injection NoSQL, cohérence météo, rate-limiting, Pub/Sub), consulter `docs/commandes_test_mac.md` (macOS/Linux) ou `docs/commandes_test.md` (Windows/PowerShell).
